@@ -213,13 +213,15 @@ async function requestWithRetry<T>(
                     err.name === "AbortError" ||
                     /timeout/i.test(err.message));
             lastErrorMsg = err instanceof Error ? err.message : "Network error";
-            // Non-timeout network errors aren't worth hammering the host over.
-            if (!isTimeout) {
-                return { success: false, error: lastErrorMsg, transportFailure: true };
-            }
+            // Timeouts AND dropped connections ("fetch failed": ECONNRESET,
+            // socket hang-up) are both transient, so both are retried - but
+            // only for GET/HEAD, because maxAttempts is 1 for anything else and
+            // a POST is therefore never replayed. This branch used to give up
+            // on the first non-timeout error; a build then shipped 50 of 87
+            // product pages because two slug batches hit "fetch failed" once.
             if (attempt < maxAttempts - 1) {
                 console.warn(
-                    `[api] timeout on ${endpoint} — retry ${attempt + 1}/${maxAttempts - 1}`
+                    `[api] ${isTimeout ? "timeout" : `network error (${lastErrorMsg})`} on ${endpoint} — retry ${attempt + 1}/${maxAttempts - 1}`
                 );
                 await delay(BACKOFF_MS(attempt));
                 continue;

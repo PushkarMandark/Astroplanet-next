@@ -14,10 +14,10 @@ import { wcRequest, buildQueryString } from "./client";
 export const PRODUCT_CARD_FIELDS =
     "id,name,slug,price,regular_price,sale_price,on_sale,images,categories,stock_status";
 
-// Get all products
-export async function getProducts(
-    params: ProductListParams = {}
-): Promise<Product[]> {
+// Build the products endpoint for a param set and issue the request. Shared by
+// the lenient getProducts() and the strict getAllProducts() so both encode
+// `_fields` identically.
+async function requestProducts(params: ProductListParams) {
     const { fields, ...listParams } = params;
     const defaults: Omit<ProductListParams, "fields"> = {
         per_page: 12,
@@ -25,12 +25,20 @@ export async function getProducts(
     };
 
     const query = buildQueryString(defaults as Record<string, unknown>);
-    // `_fields` is appended by hand — buildQueryString would emit it as `fields=`,
+    // `_fields` is appended by hand - buildQueryString would emit it as `fields=`,
     // which WooCommerce ignores. Commas are legal unencoded in a query value.
     const qs = [query, fields ? `_fields=${fields}` : ""].filter(Boolean).join("&");
     const response = await wcRequest<Product[]>(
         `/wc/v3/products${qs ? `?${qs}` : ""}`
     );
+    return { response, query };
+}
+
+// Get all products
+export async function getProducts(
+    params: ProductListParams = {}
+): Promise<Product[]> {
+    const { response, query } = await requestProducts(params);
 
     if (!response.success) {
         // Log loudly: an empty array here renders "No products found." straight
@@ -105,18 +113,35 @@ export async function getProductsByCategory(
 // WooCommerce returns heavy payloads (images, attributes, variations) and a single
 // per_page=100 request can exceed wcRequest's 30s timeout when the API is slow.
 // Splitting into parallel smaller pages keeps every request well under the limit.
+//
+// STRICT: throws if any batch fails. Every caller runs at build time and treats
+// the result as the complete catalog - generateStaticParams for /product/[slug]
+// and the /shop listings - so a silently missing batch means up to `pageSize`
+// products with no page and no listing, and a green build. That shipped once:
+// 50 of 87 product pages, exit 0. A failed build is the correct outcome.
 export async function getAllProducts(
     maxTotal = 100,
     pageSize = 25,
     extraParams: ProductListParams = {}
 ): Promise<Product[]> {
     const batches = Math.ceil(maxTotal / pageSize);
-    const requests: Promise<Product[]>[] = [];
+    const requests: ReturnType<typeof requestProducts>[] = [];
     for (let page = 1; page <= batches; page++) {
-        requests.push(getProducts({ ...extraParams, per_page: pageSize, page }));
+        requests.push(requestProducts({ ...extraParams, per_page: pageSize, page }));
     }
     const results = await Promise.all(requests);
-    return results.flat().slice(0, maxTotal);
+
+    const failed = results.filter((r) => !r.response.success);
+    if (failed.length) {
+        throw new Error(
+            `[getAllProducts] ${failed.length}/${batches} batch(es) failed ` +
+                `(${failed.map((f) => `${f.query}: ${f.response.error}`).join("; ")}). ` +
+                `Refusing to build a partial catalog - each missing batch silently drops ` +
+                `up to ${pageSize} products. Re-run the build when the backend is healthy.`
+        );
+    }
+
+    return results.flatMap((r) => r.response.data || []).slice(0, maxTotal);
 }
 
 // Get product categories

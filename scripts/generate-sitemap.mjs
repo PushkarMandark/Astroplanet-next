@@ -93,6 +93,12 @@ const TIMEOUT_MS = 30_000;
 // products / 369 posts instead of the real totals) AND left the limiter engaged
 // for the build that starts seconds later.
 const MAX_ATTEMPTS = 5;
+
+// Set when any collector failed or was truncated. The sitemap is still written
+// (so the cause is inspectable) but the script exits non-zero, which stops
+// `npm run build` before `next build`: a short sitemap de-indexes real pages,
+// and verify-build uses it as the source of truth for which pages must exist.
+let incomplete = false;
 const MIN_SPACING_MS = Number(process.env.WP_MIN_SPACING_MS ?? 250);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -169,6 +175,7 @@ async function fetchAllPaged(buildUrl, headers, label) {
         try {
             batch = await fetchJson(url, headers);
         } catch (err) {
+            incomplete = true;
             // Breaking here truncates the sitemap. Say so unmistakably — a short
             // sitemap silently de-indexes real pages.
             console.warn(
@@ -351,18 +358,21 @@ async function main() {
         products = pRes.value;
         console.log(`[sitemap] Products: ${products.length}`);
     } else {
+        incomplete = true;
         console.warn(`[sitemap] Products failed: ${pRes.reason?.message || pRes.reason}`);
     }
     if (cRes.status === "fulfilled") {
         categories = cRes.value;
         console.log(`[sitemap] Categories: ${categories.length}`);
     } else {
+        incomplete = true;
         console.warn(`[sitemap] Categories failed: ${cRes.reason?.message || cRes.reason}`);
     }
     if (postRes.status === "fulfilled") {
         posts = postRes.value;
         console.log(`[sitemap] Blog posts: ${posts.length}`);
     } else {
+        incomplete = true;
         console.warn(`[sitemap] Posts failed: ${postRes.reason?.message || postRes.reason}`);
     }
 
@@ -377,7 +387,12 @@ async function main() {
     );
 }
 
-main().catch((err) => {
+main().then(() => {
+    if (incomplete) {
+        console.error("[sitemap] FAIL - one or more collectors failed or were truncated (see above). Aborting the build.");
+        process.exit(1);
+    }
+}).catch((err) => {
     console.error("[sitemap] Fatal error, writing static-only sitemap:", err);
     try {
         const xml = buildSitemap({ products: [], categories: [], posts: [] });
@@ -390,5 +405,5 @@ main().catch((err) => {
         console.error("[sitemap] Failed to write fallback sitemap:", writeErr);
     }
     // Never block the build
-    process.exit(0);
+    process.exit(1); // static-only fallback is not deployable
 });

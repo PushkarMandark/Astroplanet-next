@@ -107,7 +107,41 @@ if (nestedPayloadDirs.length) {
     console.error("  Run `npm run flatten-rsc` (it is chained into `npm run build`; a bare `next build` skips it).");
 }
 
-const failed = unexpected404.length + unexpectedEmpty.length + nestedPayloadDirs.length;
+// Sitemap parity: every URL the sitemap advertises must have a built page.
+// The checks above only look at pages that EXIST, so a page that was never
+// generated is invisible to them - a build shipped 50 of 87 product pages with
+// this gate green. The sitemap is fetched by a separate script through a
+// separate code path, which makes it an independent source of truth.
+const SITEMAP = path.join(OUT, "sitemap.xml");
+const missingFromBuild = [];
+let sitemapUrlCount = 0;
+if (!fs.existsSync(SITEMAP)) {
+    missingFromBuild.push("sitemap.xml itself (nothing to check parity against)");
+} else {
+    const xml = fs.readFileSync(SITEMAP, "utf8");
+    for (const m of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+        sitemapUrlCount++;
+        let p;
+        try {
+            p = decodeURIComponent(new URL(m[1]).pathname);
+        } catch {
+            missingFromBuild.push(`${m[1]} (unparseable URL)`);
+            continue;
+        }
+        const rel = p.replace(/^\/+|\/+$/g, "");
+        const file = rel ? path.join(OUT, rel, "index.html") : path.join(OUT, "index.html");
+        if (!fs.existsSync(file)) missingFromBuild.push(p);
+    }
+}
+
+if (missingFromBuild.length) {
+    console.error(`\n[verify-build] FAIL - ${missingFromBuild.length} of ${sitemapUrlCount} sitemap URL(s) have NO built page:`);
+    for (const r of missingFromBuild.slice(0, 25)) console.error(`  - ${r}`);
+    if (missingFromBuild.length > 25) console.error(`  ... and ${missingFromBuild.length - 25} more`);
+    console.error("  A build-time listing fetch most likely failed and the route was never generated.");
+}
+
+const failed = unexpected404.length + unexpectedEmpty.length + nestedPayloadDirs.length + missingFromBuild.length;
 
 if (unexpected404.length) {
     console.error(`\n[verify-build] FAIL — ${unexpected404.length} content route(s) rendered the 404 page:`);
@@ -126,4 +160,4 @@ if (failed) {
     process.exit(1);
 }
 
-console.log("[verify-build] OK — no 404s or empty listings on content routes.");
+console.log(`[verify-build] OK — no 404s or empty listings on content routes; all ${sitemapUrlCount} sitemap URLs have a built page.`);
