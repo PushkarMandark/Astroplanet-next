@@ -16,6 +16,15 @@ RewriteEngine On
 RewriteCond %{HTTP_HOST} ^astroeshop\.com$ [NC]
 RewriteRule ^(.*)$ https://www.astroeshop.com/$1 [R=301,L]
 
+# -- SEO redirects: old blog URL -> new blog URL (301) ------------------------
+# Must stay ABOVE the "serve existing file or directory" rule further down:
+# while the old post is still published in WordPress its page exists in /out,
+# and that rule would serve it before any redirect below it could fire.
+# One line per redirect; the trailing slash is optional on the old URL.
+RewriteRule ^blog/2026-career-business-astrology-growth-success-opportunities/?$ /blog/career-business-astrology-growth-success-opportunities/ [R=301,L]
+RewriteRule ^blog/monthly-horoscope-august-2026-all-12-zodiac-signs/?$ /blog/monthly-horoscope-january-all-12-zodiac-signs/ [R=301,L]
+# -- end SEO redirects --------------------------------------------------------
+
 # ── Legacy free-tool URL renames (2026-04 → SEO-friendly slugs) ──
 RedirectMatch 301 ^/kundli/?$ /free-kundli-calculator/
 RedirectMatch 301 ^/compatibility/?$ /free-match-making-calculator/
