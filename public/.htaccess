@@ -23,6 +23,12 @@ RewriteRule ^(.*)$ https://www.astroeshop.com/$1 [R=301,L]
 # One line per redirect; the trailing slash is optional on the old URL.
 RewriteRule ^blog/2026-career-business-astrology-growth-success-opportunities/?$ /blog/career-business-astrology-growth-success-opportunities/ [R=301,L]
 RewriteRule ^blog/monthly-horoscope-august-2026-all-12-zodiac-signs/?$ /blog/monthly-horoscope-january-all-12-zodiac-signs/ [R=301,L]
+RewriteRule ^blog/aries-horoscope-2026-new-year-predictions-for-aries-natives/?$ /blog/aries-horoscope-new-year-predictions-for-aries-natives/ [R=301,L]
+RewriteRule ^blog/love-horoscope-2026-relationship-marriage-emotional-forecast/?$ /blog/love-horoscope-relationship-marriage-forecast/ [R=301,L]
+RewriteRule ^blog/love-marriage-astrology-2026-jupiter-venus-rahu/?$ /blog/love-marriage-astrology-yogas-planets-shubh-muhurat/ [R=301,L]
+RewriteRule ^blog/2026-vivah-prem-rishton-ke-liye-labhkari-rudraksha/?$ /blog/rudraksha-for-marriage-love-relationships/ [R=301,L]
+RewriteRule ^blog/taurus-horoscope-2026-career-finance-love-health-predictions/?$ /blog/taurus-horoscope-career-finance-love-health/ [R=301,L]
+RewriteRule ^blog/cancer-horoscope-2026-new-year-predictions/?$ /blog/cancer-horoscope-predictions-for-cancer-natives/ [R=301,L]
 # -- end SEO redirects --------------------------------------------------------
 
 # ── Legacy free-tool URL renames (2026-04 → SEO-friendly slugs) ──
